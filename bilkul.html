@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CONNECT — lively (reactions fixed)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ---------------------------
+   Theme variables & prefs
+   --------------------------- */
+:root{
+  --bg: #f5f7fa;
+  --panel: #ffffff;
+  --panel-2: #fbfcfe;
+  --border: #d8dce3;
+  --text: #1e293b;
+  --muted: #64748b;
+  --accent: #2b82ff;
+  --accent-2: #5aa2ff;
+  --scroll: #cfd6e3;
+  --hover: #eef3f9;
+  --bubble:#ffffff;
+  --bubble-me:#dceeff;
+  --presence: #26c281;
+}
+.dark{
+  --bg: #07101a;
+  --panel: #0f1724;
+  --panel-2: #071524;
+  --border: #1f2937;
+  --text: #e6eef8;
+  --muted: #9aa9c0;
+  --accent: #3ea3ff;
+  --accent-2: #67b8ff;
+  --scroll: #2b3642;
+  --hover: rgba(255,255,255,0.02);
+  --bubble: #0c1622;
+  --bubble-me: #12304b;
+  --presence: #42d58a;
+}
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  :root { --reduce-motion: 1; }
+}
+:root { --reduce-motion: 0; }
+
+/* Basic layout */
+*{ box-sizing:border-box; }
+html,body{ height:100%; }
+body{
+  margin:0;
+  background:linear-gradient(180deg, #f7f9fc 0%, var(--bg) 60%);
+  color:var(--text);
+  font:14px/1.35 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+
+/* App grid */
+.app{
+  height:100vh;
+  width:100%;
+  display:grid;
+  grid-template-columns:360px 1fr;
+  grid-template-rows:56px 1fr;
+}
+
+/* Topbar */
+.topbar{
+  grid-column:1 / -1;
+  display:flex;
+  gap:12px;
+  align-items:center;
+  padding:10px 14px;
+  background:linear-gradient(to bottom, var(--panel), var(--panel-2));
+  border-bottom:1px solid var(--border);
+  z-index:40;
+}
+.burger{
+  width:36px; height:36px; border-radius:8px; display:grid; place-items:center;
+  background:var(--panel); border:1px solid var(--border); cursor:pointer;
+}
+.search{ flex:1; position:relative; min-width:160px; }
+.search input{
+  width:100%; height:36px; border-radius:8px; border:1px solid var(--border);
+  background:var(--panel); padding:0 12px 0 36px; color:var(--text);
+}
+.search svg{ position:absolute; left:10px; top:50%; transform:translateY(-50%); opacity:.5; }
+.top-actions{ display:flex; gap:8px; align-items:center; }
+
+/* theme toggle & sound toggle */
+.btn-ghost{
+  height:36px; padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); cursor:pointer; color:var(--text);
+}
+
+/* Sidebar */
+.sidebar{
+  background:linear-gradient(180deg, var(--panel), var(--panel-2));
+  border-right:1px solid var(--border);
+  display:flex; flex-direction:column;
+  min-height:0;
+}
+.tabs{ display:flex; gap:8px; padding:8px 12px; }
+.tab{ font-weight:600; font-size:12px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); color:var(--muted); background:transparent; }
+.tab.active{ background:linear-gradient(180deg, rgba(43,130,255,0.08), rgba(43,130,255,0.04)); color:var(--accent); }
+
+/* Chat list: will animate moves */
+.list-wrap{ overflow:auto; flex:1; padding-bottom:10px; }
+.list{ padding:6px 0; display:block; }
+.list::-webkit-scrollbar{ width:10px }
+.list::-webkit-scrollbar-thumb{ background:var(--scroll); border-radius:10px; }
+
+/* item */
+.item{
+  --translate-x: 0px;
+  display:grid; grid-template-columns:48px 1fr auto; gap:12px; align-items:center; padding:10px 12px;
+  border-bottom:1px solid var(--border); cursor:pointer; background:transparent; transition: background .18s, box-shadow .18s;
+  position:relative;
+  transform: translate(var(--translate-x));
+}
+.item:hover{ background:var(--hover); }
+.item.active{ background:linear-gradient(90deg, rgba(43,130,255,0.06), rgba(43,130,255,0.03)); box-shadow:inset 0 0 0 1px rgba(43,130,255,0.07); }
+
+/* avatar and presence */
+.avatar{ width:42px; height:42px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:700; background:conic-gradient(from 180deg, var(--accent), var(--accent-2)); overflow:hidden; position:relative; }
+.avatar img{ width:100%; height:100%; object-fit:cover; display:block; }
+
+/* presence dot */
+.avatar::after{
+  content:''; position:absolute; right:2px; bottom:2px; width:10px; height:10px; border-radius:50%;
+  background:var(--presence); box-shadow:0 0 0 3px rgba(0,0,0,0.04); transform:scale(0.9); opacity:.95;
+  animation: pulse 2.4s infinite ease-in-out;
+}
+@keyframes pulse{ 0%{ transform:scale(.85); opacity:.9 } 50%{ transform:scale(1.08); opacity:1 } 100%{ transform:scale(.85); opacity:.9 } }
+@media (prefers-reduced-motion: reduce){ .avatar::after{ animation:none } }
+
+/* meta & right column */
+.meta .title{ font-weight:700; }
+.meta .subtitle{ color:var(--muted); font-size:13px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px;}
+.right{ display:flex; flex-direction:column; align-items:flex-end; gap:6px; min-width:48px; }
+.time{ font-size:12px; color:var(--muted); }
+.badge{ background:var(--accent); color:white; padding:4px 8px; border-radius:12px; font-size:12px; transform-origin:center; }
+.badge.muted{ background:transparent; color:var(--muted); border:1px solid var(--border); padding:4px 8px; }
+
+/* badge pop animation */
+@keyframes badgePop{ from{ transform:scale(.6); opacity:0 } to{ transform:scale(1); opacity:1 } }
+.badge.pop{ animation: badgePop .28s cubic-bezier(.2,.9,.3,1); }
+
+/* content area */
+.content{ display:grid; grid-template-rows:56px 1fr 84px; background:var(--panel-2); min-height:0; }
+.chatbar{ display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--border); background:linear-gradient(to bottom, var(--panel), var(--panel-2)); }
+.chatbar .title{ font-size:16px; font-weight:700; }
+
+/* messages */
+.messages{ overflow:auto; padding:16px 20px; min-height:0; }
+.messages::-webkit-scrollbar{ width:10px }
+.messages::-webkit-scrollbar-thumb{ background:var(--scroll); border-radius:10px; }
+
+.row{ display:flex; margin:10px 0; opacity:0; transform:translateY(6px); animation: msgIn .18s forwards; }
+@keyframes msgIn{ to{ opacity:1; transform:none } }
+.row.me{ justify-content:flex-end; }
+.bubble{ max-width:62ch; padding:10px 12px; border-radius:14px; border:1px solid var(--border); background:var(--bubble); word-break:break-word; color:var(--text); position:relative; }
+.row.me .bubble{ background:var(--bubble-me); border-color:var(--border); }
+.msg-meta{ display:flex; gap:8px; align-items:center; margin-top:6px; color:var(--muted); font-size:11px; }
+.react-bar{ display:inline-flex; gap:6px; margin-left:8px; align-items:center; }
+
+/* reaction pill */
+.react-pill{ display:inline-flex; gap:6px; align-items:center; background:rgba(0,0,0,0.04); padding:3px 6px; border-radius:999px; font-size:12px; }
+.react-pill span{ font-size:13px; }
+
+/* reaction picker (absolute and will be attached to bubble) */
+.react-picker{ position:absolute; background:var(--panel); border:1px solid var(--border); padding:6px; border-radius:8px; display:flex; gap:6px; box-shadow:0 8px 20px rgba(0,0,0,.08); z-index:120; }
+.react-picker button{ background:transparent; border:0; font-size:18px; cursor:pointer; padding:6px; border-radius:6px; }
+.react-picker button:hover{ background:var(--hover); }
+
+/* typing dots */
+.typing-dots{ display:inline-block; width:36px; height:20px; vertical-align:middle; }
+.dot{ display:inline-block; width:6px; height:6px; margin:0 3px; border-radius:50%; background:var(--muted); opacity:.6; transform:translateY(0); animation: dots 1s infinite ease-in-out; }
+.dot:nth-child(2){ animation-delay:.12s }
+.dot:nth-child(3){ animation-delay:.24s }
+@keyframes dots{ 0%{ transform:translateY(0); opacity:.4 } 50%{ transform:translateY(-6px); opacity:1 } 100%{ transform:translateY(0); opacity:.4 } }
+@media (prefers-reduced-motion: reduce){ .dot{ animation:none } }
+
+/* composer */
+.composer{ display:flex; gap:10px; align-items:center; padding:10px 14px; border-top:1px solid var(--border); background:var(--panel); }
+.composer textarea{ flex:1; min-height:40px; max-height:160px; padding:8px 12px; border-radius:10px; border:1px solid var(--border); background:var(--panel-2); resize:none; color:var(--text); font:14px/1.35 "Inter"; }
+.compose-actions{ display:flex; gap:8px; align-items:center; }
+
+/* date separator */
+.date-sep{ text-align:center; color:var(--muted); font-size:13px; margin:10px 0; position:relative; }
+.date-sep::before{ content:''; position:absolute; left:10px; right:10px; top:50%; height:1px; background:var(--border); transform:translateY(-50%); z-index:-1; }
+
+/* new messages sticky */
+.new-btn{ position:fixed; right:22px; bottom:96px; background:linear-gradient(180deg,var(--accent),var(--accent-2)); color:white; border-radius:999px; padding:8px 12px; box-shadow:0 8px 24px rgba(43,130,255,0.12); cursor:pointer; display:none; z-index:70; }
+
+/* swipe overlay actions for mobile */
+.item .swipe-actions{ position:absolute; right:12px; top:50%; transform:translateY(-50%); display:flex; gap:6px; opacity:0; pointer-events:none; transition:opacity .18s; }
+.item.swiped .swipe-actions{ opacity:1; pointer-events:auto; }
+
+/* emoji picker (composer), will be absolutely positioned and clamped in JS */
+#emojiPicker{ position:fixed; display:none; z-index:150; background:var(--panel); border:1px solid var(--border); padding:8px; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08); }
+
+/* responsive adjustments */
+@media (max-width:980px){ .app{ grid-template-columns:100% } .sidebar{ position:fixed; left:0; top:56px; bottom:0; width:320px; transform:translateX(-110%); transition:transform .25s ease; z-index:60; box-shadow:0 20px 40px rgba(0,0,0,.2); } .sidebar.open{ transform:translateX(0); } .new-btn{ right:12px; } }
+
+/* reduce motion toggle: remove item move transitions when reduced */
+@media (prefers-reduced-motion: reduce){
+  .item, .row{ transition:none; animation:none; transform:none; }
+  .badge.pop{ animation:none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="appRoot">
+  <!-- topbar -->
+  <div class="topbar">
+    <div class="burger" id="burger" title="Menu" role="button" tabindex="0"><span></span></div>
+
+    <div class="search">
+      <input id="search" placeholder="Search" aria-label="Search chats (Ctrl/Cmd+K)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/></svg>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn-ghost" id="soundToggle" title="Enable notification sound" aria-pressed="false">🔔</button>
+      <button class="btn-ghost" id="themeToggle" title="Toggle theme" aria-pressed="false">🌙</button>
+      <button class="btn-ghost" id="clearDemo" title="Reset demo data">♻️</button>
+    </div>
+  </div>
+
+  <!-- sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="tabs" role="tablist">
+      <div class="tab active" role="tab" aria-selected="true">All chats</div>
+      <div class="tab" role="tab">Folders</div>
+      <div class="tab" role="tab">Edit</div>
+    </div>
+
+    <div class="list-wrap" id="listWrap">
+      <div id="chatList" class="list" role="list">
+        <!-- items injected here -->
+      </div>
+    </div>
+  </aside>
+
+  <!-- content -->
+  <main class="content" role="main">
+    <div class="chatbar">
+      <div class="title" id="chatTitle">Select a chat</div>
+      <div style="margin-left:auto"><small id="typing" style="display:none" class="typing-dots" aria-live="polite">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      </small></div>
+    </div>
+
+    <div id="messages" class="messages" aria-live="polite">
+      <div class="empty">Select a chat to start messaging</div>
+    </div>
+
+    <div class="composer">
+      <div class="compose-actions">
+        <button class="btn-ghost" id="attach">📎</button>
+      </div>
+      <textarea id="input" placeholder="Write a message…" aria-label="Write a message" disabled></textarea>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="emojiBtn" class="btn-ghost" title="Emoji">😊</button>
+        <button id="send" class="btn-ghost" disabled>Send</button>
+      </div>
+      <input id="file" type="file" accept="image/*" style="display:none">
+    </div>
+  </main>
+</div>
+
+<button id="newBtn" class="new-btn">New messages</button>
+
+<!-- context menu -->
+<div id="ctx" class="menu" role="menu" aria-hidden="true" style="position:fixed; display:none;">
+  <button data-action="open">▶ Open</button>
+  <button data-action="read">✓ Mark as read</button>
+  <button data-action="pin">📌 Pin/Unpin</button>
+  <button data-action="delete">🗑️ Delete</button>
+</div>
+
+<!-- small emoji picker (composer) -->
+<div id="emojiPicker" style="position:fixed; display:none; z-index:150; background:var(--panel); border:1px solid var(--border); padding:8px; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08);"></div>
+
+<script>
+/* ---------------------------
+   SAMPLE DATA (with timestamps)
+   --------------------------- */
+const SAMPLE = {
+  tiger: [
+    { me:false, text:'Any task for today', ts: new Date().toISOString() },
+    { me:true, text:'Will tell you, be alert', ts: new Date().toISOString() },
+    { me:false, text:'Thanks', ts: new Date().toISOString() }
+  ],
+  dear: [
+    { me:false, text:'Got attacked by Jackals again...', ts: new Date().toISOString() },
+    { me:true, text:'Looking into it', ts: new Date().toISOString() }
+  ],
+  jackel: [
+    { me:true, text:'You did it again', ts: new Date().toISOString() },
+    { me:false, text:'I am sorry', ts: new Date().toISOString() }
+  ],
+  hippo: [
+    { me:false, text:'Nice water you got here', ts: new Date().toISOString() },
+  ],
+  rhino: [
+    { me:false, text:'Hunters were here again', ts: new Date().toISOString() }
+  ],
+  brother: [
+    { me:false, text:'I have a Boy', ts: new Date().toISOString() },
+    { me:true, text:'Congrats', ts: new Date().toISOString() }
+  ]
+};
+
+/* ---------------------------
+   State & DOM refs
+   --------------------------- */
+let DATA = {}; // will deep-copy SAMPLE
+const chatList = document.getElementById('chatList');
+const listWrap = document.getElementById('listWrap');
+const messagesEl = document.getElementById('messages');
+const chatTitle = document.getElementById('chatTitle');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const search = document.getElementById('search');
+const burger = document.getElementById('burger');
+const sidebar = document.getElementById('sidebar');
+const ctx = document.getElementById('ctx');
+const typingEl = document.getElementById('typing');
+const attachBtn = document.getElementById('attach');
+const fileInput = document.getElementById('file');
+const newBtn = document.getElementById('newBtn');
+const themeToggle = document.getElementById('themeToggle');
+const soundToggle = document.getElementById('soundToggle');
+const emojiBtn = document.getElementById('emojiBtn');
+const emojiPicker = document.getElementById('emojiPicker');
+const clearDemo = document.getElementById('clearDemo');
+
+let currentId = null;
+let pinnedIds = new Set();
+let soundEnabled = false;
+let audioCtx = null;
+let lastPositions = new Map();
+let isUserScrolledUp = false;
+
+/* ---------------------------
+   Utility helpers
+   --------------------------- */
+function nowISO(){ return new Date().toISOString(); }
+function timeForDisplay(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+function formatDate(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  const today = new Date();
+  if(d.toDateString() === today.toDateString()) return 'Today';
+  const yesterday = new Date(Date.now() - 86400000);
+  if(d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString();
+}
+function truncate(text, n=40){ if(!text) return ''; return text.length>n ? text.slice(0,n-1)+'…' : text; }
+
+/* ---------------------------
+   Initialize data & UI
+   --------------------------- */
+function resetDemo(){
+  DATA = JSON.parse(JSON.stringify(SAMPLE));
+  // add message meta fields
+  for(const k of Object.keys(DATA)){
+    DATA[k].forEach(m=>{ m.reacts = m.reacts || {}; m.status = m.status || (m.me ? 'delivered' : 'read'); });
+  }
+  pinnedIds = new Set();
+  renderChatList();
+  const active = chatList.querySelector('.item.active');
+  if(active) openChat(active);
+  else { messagesEl.innerHTML = '<div class="empty">Select a chat to start messaging</div>'; chatTitle.textContent = 'Select a chat'; input.disabled=true; sendBtn.disabled=true; }
+}
+resetDemo();
+
+/* ---------------------------
+   Render chat list & FLIP move
+   --------------------------- */
+function capturePositions(){
+  lastPositions.clear();
+  Array.from(chatList.children).forEach(item=>{
+    lastPositions.set(item.dataset.id, item.getBoundingClientRect());
+  });
+}
+function animateMove(item){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const id = item.dataset.id;
+  const prev = lastPositions.get(id);
+  if(!prev) return; // no previous
+  const newRect = item.getBoundingClientRect();
+  const dx = prev.left - newRect.left;
+  const dy = prev.top - newRect.top;
+  if(Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+  item.style.transition = 'none';
+  item.style.transform = `translate(${dx}px, ${dy}px)`;
+  requestAnimationFrame(()=>{
+    item.style.transition = 'transform 260ms cubic-bezier(.2,.9,.3,1)';
+    item.style.transform = '';
+    const handler = ()=>{ item.style.transition = ''; item.removeEventListener('transitionend', handler); };
+    item.addEventListener('transitionend', handler);
+  });
+}
+
+function createChatItem(id, title, subtitle, time, avatarSrc, muted=false){
+  const div = document.createElement('div');
+  div.className = 'item';
+  div.dataset.id = id;
+  div.tabIndex = 0;
+  // avatar
+  const av = document.createElement('div');
+  av.className = 'avatar';
+  if(avatarSrc){
+    const img = document.createElement('img'); img.src = avatarSrc; img.alt = title; av.appendChild(img);
+  } else { av.textContent = title[0] || '?'; }
+  // meta
+  const meta = document.createElement('div'); meta.className = 'meta';
+  const t = document.createElement('div'); t.className = 'title'; t.textContent = title;
+  const s = document.createElement('div'); s.className = 'subtitle'; s.textContent = subtitle || '';
+  meta.appendChild(t); meta.appendChild(s);
+  // right
+  const right = document.createElement('div'); right.className = 'right';
+  const ti = document.createElement('div'); ti.className = 'time'; ti.textContent = time || '';
+  right.appendChild(ti);
+  if(muted){
+    const badge = document.createElement('div'); badge.className = 'badge muted'; badge.textContent = 'Muted'; right.appendChild(badge);
+  }
+  // swipe actions container for mobile
+  const swipe = document.createElement('div'); swipe.className = 'swipe-actions';
+  swipe.innerHTML = `<button class="btn-ghost" data-swipe="pin" title="Pin">📌</button><button class="btn-ghost" data-swipe="del" title="Delete">🗑️</button>`;
+  div.appendChild(av); div.appendChild(meta); div.appendChild(right); div.appendChild(swipe);
+
+  // attach handlers
+  div.addEventListener('click', ()=> openChat(div));
+  div.addEventListener('contextmenu', e=>{ e.preventDefault(); showCtxMenu(div, e.clientX, e.clientY); });
+  // keyboard open
+  div.addEventListener('keydown', e=>{ if(e.key==='Enter') openChat(div); });
+
+  // swipe touch handlers (mobile)
+  let startX = 0, currentX = 0, swiping=false;
+  div.addEventListener('touchstart', e=>{
+    startX = e.touches[0].clientX; swiping = true; div.style.transition = '';
+  }, {passive:true});
+  div.addEventListener('touchmove', e=>{
+    if(!swiping) return;
+    currentX = e.touches[0].clientX - startX;
+    if(Math.abs(currentX) > 10){
+      div.style.transform = `translateX(${currentX}px)`;
+      if(Math.abs(currentX) > 80) div.classList.add('swiped'); else div.classList.remove('swiped');
+    }
+  }, {passive:true});
+  div.addEventListener('touchend', e=>{
+    if(!swiping) return;
+    swiping = false; div.style.transform = '';
+    if(Math.abs(currentX) > 100){
+      div.classList.add('swiped');
+      setTimeout(()=> div.classList.remove('swiped'), 2200);
+    }
+    currentX = 0;
+  });
+
+  return div;
+}
+
+function renderChatList(){
+  capturePositions();
+  chatList.innerHTML = '';
+  // sort: pinned first, then others by most recent message time
+  const ids = Object.keys(DATA);
+  ids.sort((a,b)=>{
+    if(pinnedIds.has(a) && !pinnedIds.has(b)) return -1;
+    if(pinnedIds.has(b) && !pinnedIds.has(a)) return 1;
+    const la = (DATA[a].length ? DATA[a][DATA[a].length-1].ts : 0);
+    const lb = (DATA[b].length ? DATA[b][DATA[b].length-1].ts : 0);
+    return (la < lb) ? 1 : -1;
+  });
+  ids.forEach(id=>{
+    const last = DATA[id][DATA[id].length-1];
+    const subtitle = last ? (last.text || (last.image ? '[Image]' : '')) : '';
+    const time = last ? timeForDisplay(last.ts) : '';
+    const avatarSrc = null;
+    const item = createChatItem(id, capitalize(id), truncate(subtitle, 40), time, avatarSrc);
+    if(pinnedIds.has(id)) item.classList.add('pinned');
+    chatList.appendChild(item);
+  });
+
+  // animate moves (FLIP)
+  Array.from(chatList.children).forEach(item=>{
+    animateMove(item);
+  });
+}
+
+/* ---------------------------
+   Chat opening & message rendering (with date separators & reactions)
+   --------------------------- */
+function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function renderMessages(id){
+  messagesEl.innerHTML = '';
+  const arr = DATA[id] || [];
+  if(arr.length === 0){ messagesEl.innerHTML = '<div class="empty">No messages yet</div>'; return; }
+
+  let lastDate = null;
+  arr.forEach((m, i)=>{
+    // date separator
+    const dateLabel = formatDate(m.ts);
+    if(dateLabel !== lastDate){
+      const sep = document.createElement('div'); sep.className='date-sep'; sep.textContent = dateLabel;
+      messagesEl.appendChild(sep);
+      lastDate = dateLabel;
+    }
+
+    const row = document.createElement('div'); row.className = 'row' + (m.me ? ' me' : '');
+    const b = document.createElement('div'); b.className = 'bubble';
+    // media support
+    if(m.image){
+      const im = document.createElement('img'); im.src = m.image; im.alt='attachment'; im.style.maxWidth='320px'; im.style.borderRadius='8px'; im.loading='lazy';
+      b.appendChild(im);
+      const br = document.createElement('div'); br.style.height='8px'; b.appendChild(br);
+    }
+    const txt = document.createElement('div'); txt.textContent = m.text || '';
+    b.appendChild(txt);
+
+    // reactions
+    if(m.reacts && Object.keys(m.reacts).length){
+      const rb = document.createElement('div'); rb.className='react-bar';
+      Object.entries(m.reacts).forEach(([emoji,cnt])=>{
+        const pill = document.createElement('div'); pill.className='react-pill';
+        pill.innerHTML = `<span>${emoji}</span><span>${cnt}</span>`;
+        rb.appendChild(pill);
+      });
+      b.appendChild(rb);
+    }
+
+    // meta: time + status for me
+    const meta = document.createElement('div'); meta.className='msg-meta';
+    const t = document.createElement('div'); t.className='time-sent'; t.textContent = timeForDisplay(m.ts);
+    meta.appendChild(t);
+    if(m.me){
+      const st = document.createElement('div'); st.className='status';
+      st.innerHTML = statusIcon(m.status || 'sending');
+      meta.appendChild(st);
+    }
+    b.appendChild(meta);
+
+    // reaction toggle on dblclick and single touch
+    b.addEventListener('dblclick', (ev)=>{ ev.stopPropagation(); toggleReactPicker(b, m); });
+    b.addEventListener('click', (ev)=>{ /* allow click-through for selection; dblclick toggles */ });
+    b.addEventListener('touchend', (ev)=>{ ev.stopPropagation(); // small long-press fallback: treat quick double-tap like toggle
+      // detect double-tap
+      const now = Date.now();
+      if(b._lastTap && (now - b._lastTap) < 400){ toggleReactPicker(b, m); b._lastTap = 0; }
+      else b._lastTap = now;
+    });
+
+    row.appendChild(b);
+    messagesEl.appendChild(row);
+  });
+
+  // ensure the latest message is visible
+  messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' });
+}
+
+/* status icons (simple) */
+function statusIcon(st){
+  if(st === 'sending') return '⏳';
+  if(st === 'sent') return '✓';
+  if(st === 'delivered') return '✓✓';
+  if(st === 'read') return '👁️';
+  return '';
+}
+
+/* ---------------------------
+   Opening chat
+   --------------------------- */
+function openChat(item){
+  document.querySelectorAll('.item').forEach(i=>i.classList.remove('active'));
+  item.classList.add('active');
+  currentId = item.dataset.id;
+  chatTitle.textContent = item.querySelector('.title').textContent;
+  input.disabled = false; sendBtn.disabled = input.value.trim().length === 0;
+  // clear unread badges (demo)
+  const badge = item.querySelector('.badge'); if(badge && !badge.classList.contains('muted')) badge.remove();
+  renderMessages(currentId);
+}
+
+/* ---------------------------
+   Update chat list on new message (moves item to top, updates preview & badge)
+   --------------------------- */
+function updateChatListOnNewMessage(chatId, messageObj){
+  const item = chatList.querySelector(`.item[data-id="${chatId}"]`);
+  const preview = messageObj.text || (messageObj.image ? '[Image]' : '');
+  const timeText = timeForDisplay(messageObj.ts || nowISO());
+  capturePositions();
+
+  if(item){
+    // update subtitle and time
+    const subtitleEl = item.querySelector('.subtitle'); if(subtitleEl) subtitleEl.textContent = truncate(preview,40);
+    const timeEl = item.querySelector('.time'); if(timeEl) timeEl.textContent = timeText;
+    // if incoming and not active, increment badge
+    if(!messageObj.me && currentId !== chatId){
+      let badge = item.querySelector('.badge');
+      if(!badge){ badge = document.createElement('div'); badge.className = 'badge'; badge.textContent = '1'; item.querySelector('.right').appendChild(badge); badge.classList.add('pop'); }
+      else {
+        const val = parseInt(badge.textContent||'0',10); badge.textContent = String(isNaN(val)?1:val+1); badge.classList.add('pop');
+      }
+    }
+
+    // reposition: move item just after pinned items
+    const children = Array.from(chatList.children);
+    let insertBeforeNode = null;
+    for(const ch of children){
+      const id = ch.dataset?.id;
+      if(!pinnedIds.has(id) && ch !== item){ insertBeforeNode = ch; break; }
+    }
+    item.remove();
+    if(insertBeforeNode) chatList.insertBefore(item, insertBeforeNode);
+    else chatList.appendChild(item);
+
+    // animate moved element
+    animateMove(item);
+  }
+}
+
+/* ---------------------------
+   Send message & attachments (with optimistic UI + status simulation)
+   --------------------------- */
+function nowISOShort(){ return new Date().toISOString(); }
+
+function sendMsg(){
+  if(!currentId) return;
+  const val = input.value.trim();
+  if(!val) return;
+  const msg = { me:true, text: val, ts: nowISOShort(), reacts:{}, status:'sending' };
+  DATA[currentId] = DATA[currentId] || [];
+  DATA[currentId].push(msg);
+  input.value = ''; sendBtn.disabled = true;
+  renderMessages(currentId);
+  updateChatListOnNewMessage(currentId, msg);
+  // advance message status
+  setTimeout(()=> { msg.status = 'sent'; renderMessages(currentId); updateChatListOnNewMessage(currentId, msg); }, 400);
+  setTimeout(()=> { msg.status = 'delivered'; renderMessages(currentId); updateChatListOnNewMessage(currentId, msg); }, 900);
+  setTimeout(()=> { msg.status = 'read'; renderMessages(currentId); updateChatListOnNewMessage(currentId, msg); }, 1500);
+
+  // simulate remote reply sometimes
+  simulateRemoteTyping(currentId);
+}
+
+sendBtn.addEventListener('click', sendMsg);
+input.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMsg(); } });
+input.addEventListener('input', ()=> sendBtn.disabled = input.value.trim().length === 0);
+
+/* attach image */
+attachBtn.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', (e)=>{
+  const file = fileInput.files && fileInput.files[0];
+  if(!file || !currentId){ fileInput.value = ''; return; }
+  const url = URL.createObjectURL(file);
+  const msg = { me:true, text: '[Image]', ts: nowISOShort(), image: url, reacts:{}, status:'sending' };
+  DATA[currentId].push(msg);
+  renderMessages(currentId);
+  updateChatListOnNewMessage(currentId, msg);
+  setTimeout(()=> msg.status='sent' , 300);
+  setTimeout(()=> msg.status='delivered', 700);
+  setTimeout(()=> msg.status='read', 1200);
+  fileInput.value = '';
+});
+
+/* simulate remote typing and reply */
+function simulateRemoteTyping(id){
+  if(!id) return;
+  typingEl.style.display = 'inline-block';
+  clearTimeout(typingEl._hide);
+  typingEl._hide = setTimeout(()=>{
+    typingEl.style.display = 'none';
+    if(Math.random()>0.5){
+      const reply = { me:false, text:'Thanks — noted!', ts: nowISOShort(), reacts:{} };
+      DATA[id].push(reply);
+      // update UI
+      if(currentId === id) renderMessages(id);
+      updateChatListOnNewMessage(id, reply);
+      // play sound if enabled
+      if(soundEnabled) playPing();
+    }
+  }, 800 + Math.random()*1600);
+}
+
+/* ---------------------------
+   Reaction picker: toggle on dblclick or double-tap, keep open, clamp to viewport
+   --------------------------- */
+const REACTIONS = ['👍','😂','😍','😮','😢','🔥'];
+// helper to remove existing react picker anywhere
+function hideAllReactPickers(){
+  document.querySelectorAll('.react-picker').forEach(p=> p.remove());
+  activeReact = null;
+}
+let activeReact = null; // {bubbleEl, messageObj}
+
+function toggleReactPicker(bubbleEl, messageObj){
+  // if a picker exists on this bubble, remove it (toggle off)
+  if(bubbleEl._picker){
+    bubbleEl._picker.remove(); bubbleEl._picker = null; activeReact = null; return;
+  }
+  // otherwise remove any other pickers
+  hideAllReactPickers();
+
+  // build pickers
+  const picker = document.createElement('div'); picker.className = 'react-picker';
+  REACTIONS.forEach(emo=>{
+    const btn = document.createElement('button'); btn.textContent = emo;
+    btn.addEventListener('click', (ev)=>{
+      ev.stopPropagation();
+      const m = messageObj;
+      m.reacts = m.reacts || {};
+      m.reacts[emo] = (m.reacts[emo] || 0) + 1;
+      renderMessages(currentId);
+      // keep picker open or close it — we'll close it for clarity
+      hideAllReactPickers();
+    });
+    picker.appendChild(btn);
+  });
+
+  // attach to bubble, but position it with clamping
+  document.body.appendChild(picker); // temporarily attach to body to measure
+  // compute desired position (prefer above bubble)
+  const bubbleRect = bubbleEl.getBoundingClientRect();
+  const pickerRect = picker.getBoundingClientRect();
+  const margin = 8;
+  let left = bubbleRect.left + (bubbleRect.width - pickerRect.width)/2;
+  // clamp horizontally
+  left = Math.max(margin, Math.min(left, window.innerWidth - pickerRect.width - margin));
+  // prefer above: top = bubbleRect.top - pickerRect.height - 8; if not enough space, put below
+  let top = bubbleRect.top - pickerRect.height - 8;
+  if(top < margin){
+    top = bubbleRect.bottom + 8;
+  }
+  // set final position
+  picker.style.left = `${Math.round(left)}px`;
+  picker.style.top = `${Math.round(top)}px`;
+
+  // now attach picker as child of bubble for better visual stacking if desired,
+  // but we already positioned it absolutely relative to viewport.
+  bubbleEl._picker = picker;
+  activeReact = { bubbleEl, messageObj, picker };
+
+  // close the picker when clicking outside
+  const outsideHandler = (ev)=>{
+    if(!picker.contains(ev.target) && !bubbleEl.contains(ev.target)){
+      hideAllReactPickers();
+      document.removeEventListener('click', outsideHandler);
+    }
+  };
+  document.addEventListener('click', outsideHandler);
+}
+
+/* ---------------------------
+   Emoji picker for composer: clamp to viewport
+   --------------------------- */
+const EMOJI_LIST = ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😍','😘','😎','🤓','🤩','😏'];
+emojiBtn.addEventListener('click', (e)=>{
+  if(emojiPicker.style.display === 'block'){ emojiPicker.style.display='none'; return; }
+  emojiPicker.innerHTML = '';
+  EMOJI_LIST.forEach(emo=>{
+    const b = document.createElement('button'); b.textContent = emo; b.style.fontSize = '18px'; b.style.padding='6px'; b.style.border='0'; b.style.background='transparent';
+    b.addEventListener('click', ()=>{ input.value += emo; input.focus(); emojiPicker.style.display='none'; sendBtn.disabled = input.value.trim().length === 0; });
+    emojiPicker.appendChild(b);
+  });
+  // position under button but clamp to viewport
+  const r = emojiBtn.getBoundingClientRect();
+  // temporarily show to measure (invisible offscreen)
+  emojiPicker.style.display = 'block';
+  emojiPicker.style.left = '0px'; emojiPicker.style.top = '0px';
+  const pRect = emojiPicker.getBoundingClientRect();
+  const margin = 8;
+  let left = r.left;
+  // prefer aligning left with button; clamp horizontally
+  if(left + pRect.width + margin > window.innerWidth) left = window.innerWidth - pRect.width - margin;
+  if(left < margin) left = margin;
+  let top = r.bottom + 8;
+  // if bottom overflow, try to position above the button
+  if(top + pRect.height + margin > window.innerHeight){
+    top = r.top - pRect.height - 8;
+    if(top < margin) top = margin;
+  }
+  emojiPicker.style.left = `${Math.round(left)}px`;
+  emojiPicker.style.top = `${Math.round(top)}px`;
+  emojiPicker.style.display = 'block';
+});
+
+/* hide emoji picker on doc click */
+document.addEventListener('click', e=>{
+  if(!emojiPicker.contains(e.target) && e.target !== emojiBtn) emojiPicker.style.display='none';
+});
+
+/* ---------------------------
+   Chat list interactions: search, swipe actions, pin/delete
+   --------------------------- */
+function showCtxMenu(item, x, y){
+  ctx.style.left = x + 'px'; ctx.style.top = y + 'px'; ctx.style.display = 'block';
+  ctx._target = item;
+}
+ctx.addEventListener('click', e=>{
+  const action = e.target.closest('button')?.dataset.action;
+  const target = ctx._target;
+  if(!action || !target) return;
+  if(action === 'open') openChat(target);
+  if(action === 'read'){ const b = target.querySelector('.badge'); if(b && !b.classList.contains('muted')) b.remove(); }
+  if(action === 'pin'){ const id = target.dataset.id; if(pinnedIds.has(id)){ pinnedIds.delete(id); target.classList.remove('pinned'); } else { pinnedIds.add(id); target.classList.add('pinned'); } renderChatList(); }
+  if(action === 'delete'){ target.remove(); if(currentId === target.dataset.id){ messagesEl.innerHTML = '<div class="empty">Select a chat to start messaging</div>'; currentId = null; input.disabled=true; sendBtn.disabled=true; } }
+  ctx.style.display='none';
+});
+window.addEventListener('click', ()=>{ ctx.style.display='none'; });
+
+search.addEventListener('input', debounce(()=>{
+  const q = search.value.trim().toLowerCase();
+  document.querySelectorAll('.item').forEach(it=>{
+    const title = it.querySelector('.title').textContent.toLowerCase();
+    it.style.display = title.includes(q) ? '' : 'none';
+  });
+}, 200));
+
+/* Swipe action click handler (pin/delete) */
+chatList.addEventListener('click', e=>{
+  const btn = e.target.closest('button[data-swipe]');
+  if(!btn) return;
+  const item = btn.closest('.item');
+  const act = btn.dataset.swipe;
+  if(act === 'pin'){ const id = item.dataset.id; if(pinnedIds.has(id)){ pinnedIds.delete(id); item.classList.remove('pinned'); } else { pinnedIds.add(id); item.classList.add('pinned'); } renderChatList(); }
+  if(act === 'del'){ item.remove(); if(currentId === item.dataset.id){ messagesEl.innerHTML='<div class="empty">Select a chat to start messaging</div>'; currentId=null; input.disabled=true; sendBtn.disabled=true; } }
+});
+
+/* ---------------------------
+   New messages sticky & scroll handling
+   --------------------------- */
+messagesEl.addEventListener('scroll', ()=>{
+  isUserScrolledUp = messagesEl.scrollTop + messagesEl.clientHeight < messagesEl.scrollHeight - 60;
+  newBtn.style.display = isUserScrolledUp ? 'block' : 'none';
+});
+newBtn.addEventListener('click', ()=> { messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior:'smooth' }); newBtn.style.display='none'; isUserScrolledUp=false; });
+
+/* ---------------------------
+   Play ping using Web Audio (no external file)
+   --------------------------- */
+function initAudio(){
+  if(audioCtx) return;
+  try{
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }catch(e){ audioCtx = null; }
+}
+function playPing(){
+  if(!audioCtx) initAudio();
+  if(!audioCtx) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.value = 880;
+  g.gain.setValueAtTime(0, audioCtx.currentTime);
+  g.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + 0.01);
+  g.gain.linearRampToValueAtTime(0.0, audioCtx.currentTime + 0.25);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 0.26);
+}
+
+/* toggle sound button requires a user gesture to initialize audio */
+soundToggle.addEventListener('click', ()=>{
+  if(!soundEnabled){
+    initAudio();
+    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    soundEnabled = true; soundToggle.setAttribute('aria-pressed','true'); soundToggle.textContent='🔔 On';
+  } else {
+    soundEnabled = false; soundToggle.setAttribute('aria-pressed','false'); soundToggle.textContent='🔕';
+  }
+});
+
+/* ---------------------------
+   Theme toggle
+   --------------------------- */
+themeToggle.addEventListener('click', ()=>{
+  const isDark = document.documentElement.classList.toggle('dark');
+  themeToggle.setAttribute('aria-pressed', String(isDark));
+  themeToggle.textContent = isDark ? '☀️' : '🌙';
+  localStorage.setItem('dark', isDark ? 'true' : 'false');
+});
+if(localStorage.getItem('dark') === 'true'){ document.documentElement.classList.add('dark'); themeToggle.textContent='☀️'; }
+
+/* ---------------------------
+   Simulated presence (random)
+   --------------------------- */
+function simulatePresence(){
+  document.querySelectorAll('.avatar').forEach((av, i)=>{
+    if(Math.random() < 0.24) av.style.setProperty('--presence', '#999');
+    else av.style.setProperty('--presence', getComputedStyle(document.documentElement).getPropertyValue('--presence'));
+  });
+}
+
+/* ---------------------------
+   Helper: add demo items into DOM initially
+   --------------------------- */
+function seedListAndOpenFirst(){
+  renderChatList();
+  const first = chatList.querySelector('.item');
+  if(first) openChat(first);
+  simulatePresence();
+}
+seedListAndOpenFirst();
+
+/* ---------------------------
+   Helper: increment unread externally (demo)
+   --------------------------- */
+function sendExternalMessageTo(chatId, text){
+  const msg = { me:false, text: text || 'External ping', ts: nowISO(), reacts:{} };
+  DATA[chatId] = DATA[chatId] || [];
+  DATA[chatId].push(msg);
+  updateChatListOnNewMessage(chatId, msg);
+  if(currentId === chatId) renderMessages(chatId);
+  if(soundEnabled) playPing();
+}
+
+/* ---------------------------
+   Reset demo handler
+   --------------------------- */
+clearDemo.addEventListener('click', ()=>{
+  resetDemo();
+});
+
+/* ---------------------------
+   Utility: debounce
+   --------------------------- */
+function debounce(fn, ms=200){
+  let t;
+  return (...args)=>{ clearTimeout(t); t = setTimeout(()=> fn(...args), ms); };
+}
+
+/* ---------------------------
+   Expose small debug helpers on window
+   --------------------------- */
+window.__connect_debug = { sendExternalMessageTo, DATA, renderChatList };
+
+/* ---------------------------
+   Finally: small glue to auto-update list when messages array changes
+   --------------------------- */
+/* For this demo, whenever new messages are added we call updateChatListOnNewMessage from send/receive paths.
+   If you mutate DATA elsewhere, call renderChatList() to refresh. */
+
+</script>
+</body>
+</html>
